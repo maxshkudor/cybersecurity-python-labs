@@ -244,3 +244,54 @@ def test_full_stack_with_patched_requests(monkeypatch, capsys):
     assert cli.main(["--cve", CVE_ID]) == 0
     assert fake_get.call_args.kwargs["timeout"] == (3.05, 10)
     assert json.loads(capsys.readouterr().out)["decision"] == "review"
+
+
+# --- Файл .env ----------------------------------------------------------------
+
+
+def _use_env_file(monkeypatch, tmp_path, content):
+    """Підставляє тимчасовий .env і справжній load_dotenv замість заглушки."""
+    from dotenv import load_dotenv
+
+    env_file = tmp_path / ".env"
+    env_file.write_text(content, encoding="utf-8")
+    monkeypatch.setattr(cli, "ENV_FILE", env_file)
+    monkeypatch.setattr(cli, "load_dotenv", load_dotenv)
+    # Змінну, яку встановить load_dotenv, monkeypatch прибере після тесту.
+    monkeypatch.setenv("NVD_API_KEY", "placeholder")
+    monkeypatch.delenv("NVD_API_KEY")
+
+
+def test_key_from_env_file_is_sent_in_header(monkeypatch, tmp_path, capsys):
+    _use_env_file(monkeypatch, tmp_path, "NVD_API_KEY=file-key-123\n")
+    response = Mock(spec=requests.Response)
+    response.status_code = 200
+    response.json.return_value = make_payload()
+    fake_get = Mock(return_value=response)
+    monkeypatch.setattr(cli.api_client.requests, "get", fake_get)
+
+    assert cli.main(["--cve", CVE_ID]) == 0
+    assert fake_get.call_args.kwargs["headers"]["apiKey"] == "file-key-123"
+    assert "file-key-123" not in capsys.readouterr().out
+
+
+def test_terminal_key_has_priority_over_env_file(monkeypatch, tmp_path, capsys):
+    _use_env_file(monkeypatch, tmp_path, "NVD_API_KEY=file-key-123\n")
+    monkeypatch.setenv("NVD_API_KEY", "terminal-key")
+    response = Mock(spec=requests.Response)
+    response.status_code = 200
+    response.json.return_value = make_payload()
+    fake_get = Mock(return_value=response)
+    monkeypatch.setattr(cli.api_client.requests, "get", fake_get)
+
+    assert cli.main(["--cve", CVE_ID]) == 0
+    assert fake_get.call_args.kwargs["headers"]["apiKey"] == "terminal-key"
+
+
+def test_local_mode_works_without_env_file(no_network, monkeypatch, tmp_path, capsys):
+    from dotenv import load_dotenv
+
+    monkeypatch.setattr(cli, "ENV_FILE", tmp_path / "missing.env")
+    monkeypatch.setattr(cli, "load_dotenv", load_dotenv)
+    assert cli.main(["--cve", CVE_ID, "--input", str(SAMPLE)]) == 0
+    assert json.loads(capsys.readouterr().out)["decision"] == "other"

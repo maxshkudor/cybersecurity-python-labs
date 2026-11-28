@@ -27,3 +27,6 @@ labs/lab03/data/*.db-*
 
 # Pytest cache
 .pytest_cache/
+
+# Secrets (API keys)
+.env

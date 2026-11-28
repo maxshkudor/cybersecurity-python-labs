@@ -20,11 +20,14 @@ from pathlib import Path
 from typing import Any
 
 import requests
+from dotenv import load_dotenv
 
 from labs.lab04 import analysis, api_client
 from shared.student import VARIANT_NUMBER
 
 CVE_PATTERN = re.compile(r"CVE-[0-9]{4}-[0-9]{4,}")
+# Файл із секретами в корені репозиторію; у Git не додається (.gitignore).
+ENV_FILE = Path(__file__).resolve().parents[2] / ".env"
 
 EXIT_OK = 0
 EXIT_DATA_ERROR = 1
@@ -125,6 +128,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         return EXIT_USAGE_ERROR
 
     args = build_parser().parse_args(argv)
+    # Змінні з .env (якщо файл є); уже задані в терміналі не перезаписуються.
+    load_dotenv(ENV_FILE, override=False)
 
     try:
         if args.input is not None:
